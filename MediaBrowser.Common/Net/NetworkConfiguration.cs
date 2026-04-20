@@ -173,4 +173,13 @@ public class NetworkConfiguration
     /// Gets or sets a value indicating whether <seealso cref="RemoteIPFilter"/> contains a blacklist or a whitelist. Default is a whitelist.
     /// </summary>
     public bool IsRemoteIPFilterBlacklist { get; set; }
+
+    /// <summary>
+    /// Gets or sets the base URL to use for media stream URLs.
+    /// When set, client-facing stream, subtitle and attachment URLs will use this origin
+    /// instead of the server API URL. Useful for CDN or split-domain deployments where
+    /// media traffic should be served from a different host than the Jellyfin API.
+    /// Leave empty to use default behaviour (mirrors the request host).
+    /// </summary>
+    public string MediaBaseUrl { get; set; } = string.Empty;
 }

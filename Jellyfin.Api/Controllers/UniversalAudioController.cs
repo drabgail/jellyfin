@@ -161,7 +161,8 @@ public class UniversalAudioController : BaseJellyfinApiController
                 true,
                 true,
                 false,
-                Request.HttpContext.GetNormalizedRemoteIP());
+                Request.HttpContext.GetNormalizedRemoteIP(),
+                HttpContext.Request);
         }
 
         _mediaInfoHelper.SortMediaSources(info, maxStreamingBitrate);

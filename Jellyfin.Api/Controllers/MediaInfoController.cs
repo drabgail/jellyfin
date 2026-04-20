@@ -210,7 +210,8 @@ public class MediaInfoController : BaseJellyfinApiController
                     allowVideoStreamCopy.Value,
                     allowAudioStreamCopy.Value,
                     playbackInfoDto?.AlwaysBurnInSubtitleWhenTranscoding ?? false,
-                    Request.HttpContext.GetNormalizedRemoteIP());
+                    Request.HttpContext.GetNormalizedRemoteIP(),
+                    HttpContext.Request);
             }
 
             _mediaInfoHelper.SortMediaSources(info, maxStreamingBitrate);

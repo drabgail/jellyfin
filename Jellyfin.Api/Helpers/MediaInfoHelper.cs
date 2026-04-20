@@ -14,6 +14,7 @@ using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Common.Extensions;
 using MediaBrowser.Common.Net;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Devices;
 using MediaBrowser.Controller.Entities;
@@ -26,7 +27,6 @@ using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.MediaInfo;
 using MediaBrowser.Model.Session;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Api.Helpers;
@@ -44,6 +44,7 @@ public class MediaInfoHelper
     private readonly ILogger<MediaInfoHelper> _logger;
     private readonly INetworkManager _networkManager;
     private readonly IDeviceManager _deviceManager;
+    private readonly IServerApplicationHost _appHost;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaInfoHelper"/> class.
@@ -56,6 +57,7 @@ public class MediaInfoHelper
     /// <param name="logger">Instance of the <see cref="ILogger{MediaInfoHelper}"/> interface.</param>
     /// <param name="networkManager">Instance of the <see cref="INetworkManager"/> interface.</param>
     /// <param name="deviceManager">Instance of the <see cref="IDeviceManager"/> interface.</param>
+    /// <param name="appHost">Instance of the <see cref="IServerApplicationHost"/> interface.</param>
     public MediaInfoHelper(
         IUserManager userManager,
         ILibraryManager libraryManager,
@@ -64,7 +66,8 @@ public class MediaInfoHelper
         IServerConfigurationManager serverConfigurationManager,
         ILogger<MediaInfoHelper> logger,
         INetworkManager networkManager,
-        IDeviceManager deviceManager)
+        IDeviceManager deviceManager,
+        IServerApplicationHost appHost)
     {
         _userManager = userManager;
         _libraryManager = libraryManager;
@@ -74,6 +77,7 @@ public class MediaInfoHelper
         _logger = logger;
         _networkManager = networkManager;
         _deviceManager = deviceManager;
+        _appHost = appHost;
     }
 
     /// <summary>
@@ -167,6 +171,7 @@ public class MediaInfoHelper
     /// <param name="allowAudioStreamCopy">Allow audio stream copy.</param>
     /// <param name="alwaysBurnInSubtitleWhenTranscoding">Always burn-in subtitle when transcoding.</param>
     /// <param name="ipAddress">Requesting IP address.</param>
+    /// <param name="request">The HTTP request, used to resolve the base URL for media streams.</param>
     public void SetDeviceSpecificData(
         BaseItem item,
         MediaSourceInfo mediaSource,
@@ -186,7 +191,8 @@ public class MediaInfoHelper
         bool allowVideoStreamCopy,
         bool allowAudioStreamCopy,
         bool alwaysBurnInSubtitleWhenTranscoding,
-        IPAddress ipAddress)
+        IPAddress ipAddress,
+        HttpRequest? request = null)
     {
         var streamBuilder = new StreamBuilder(_mediaEncoder, _logger);
 
@@ -297,7 +303,7 @@ public class MediaInfoHelper
                 mediaSource.SupportsDirectPlay = false;
                 mediaSource.SupportsDirectStream = false;
 
-                mediaSource.TranscodingUrl = streamInfo.ToUrl(null, claimsPrincipal.GetToken(), "&allowVideoStreamCopy=false&allowAudioStreamCopy=false");
+                mediaSource.TranscodingUrl = streamInfo.ToUrl(GetMediaBaseUrl(request, ipAddress), claimsPrincipal.GetToken(), "&allowVideoStreamCopy=false&allowAudioStreamCopy=false");
                 mediaSource.TranscodingContainer = streamInfo.Container;
                 mediaSource.TranscodingSubProtocol = streamInfo.SubProtocol;
                 if (streamInfo.AlwaysBurnInSubtitleWhenTranscoding)
@@ -310,7 +316,7 @@ public class MediaInfoHelper
                 if (!mediaSource.SupportsDirectPlay && (mediaSource.SupportsTranscoding || mediaSource.SupportsDirectStream))
                 {
                     streamInfo.PlayMethod = PlayMethod.Transcode;
-                    mediaSource.TranscodingUrl = streamInfo.ToUrl(null, claimsPrincipal.GetToken(), null);
+                    mediaSource.TranscodingUrl = streamInfo.ToUrl(GetMediaBaseUrl(request, ipAddress), claimsPrincipal.GetToken(), null);
 
                     if (!allowVideoStreamCopy)
                     {
@@ -344,6 +350,22 @@ public class MediaInfoHelper
                 mediaSource.Id,
                 attachment.Index);
         }
+    }
+
+    private string GetMediaBaseUrl(HttpRequest? request, IPAddress clientIp)
+    {
+        var configured = _serverConfigurationManager
+            .GetNetworkConfiguration().MediaBaseUrl?.TrimEnd('/');
+
+        if (!string.IsNullOrEmpty(configured)
+            && !_networkManager.IsInLocalNetwork(clientIp))
+        {
+            return configured;
+        }
+
+        return request is not null
+            ? _appHost.GetSmartApiUrl(request)
+            : string.Empty;
     }
 
     /// <summary>
@@ -440,7 +462,8 @@ public class MediaInfoHelper
                 true,
                 true,
                 request.AlwaysBurnInSubtitleWhenTranscoding,
-                httpContext.GetNormalizedRemoteIP());
+                httpContext.GetNormalizedRemoteIP(),
+                httpContext.Request);
         }
         else
         {
